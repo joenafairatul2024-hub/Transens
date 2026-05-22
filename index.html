@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sensors and Transducers AR</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        /* Base & Container Styles */
+        body {
+            background-color: #1a1a1a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        #app-container {
+            width: 100%;
+            max-width: 414px; /* Mobile width */
+            height: 100vh;
+            max-height: 896px;
+            background-color: #f8fafc;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(0,0,0,0.8);
+        }
+
+        /* SPA Transitions */
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            transition: opacity 0.4s ease-in-out;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 1;
+            background-color: #f8fafc;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        .screen.active {
+            opacity: 1;
+            pointer-events: auto;
+            z-index: 10;
+        }
+
+        /* AR Camera Layout */
+        #ar-screen.screen {
+            background: radial-gradient(circle, #2d3748 0%, #1a202c 100%);
+            color: white;
+            overflow: hidden;
+        }
+        
+        .camera-reticle {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            border: 2px solid rgba(255, 255, 255, 0.4);
+        }
+        .reticle-tl { top: 20px; left: 20px; border-right: none; border-bottom: none; }
+        .reticle-tr { top: 20px; right: 20px; border-left: none; border-bottom: none; }
+        .reticle-bl { bottom: 120px; left: 20px; border-right: none; border-top: none; }
+        .reticle-br { bottom: 120px; right: 20px; border-left: none; border-top: none; }
+
+        /* 3D & Animation Styles */
+        .svg-container {
+            perspective: 1000px;
+            width: 100%;
+            height: 250px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .sensor-svg {
+            width: 140px;
+            height: 140px;
+            transform-style: preserve-3d;
+            transition: transform 0.5s;
+            filter: drop-shadow(0 10px 15px rgba(0,0,0,0.5));
+        }
+
+        .rotating {
+            animation: spin3D 4s linear infinite;
+        }
+
+        @keyframes spin3D {
+            0% { transform: rotateY(0deg) rotateX(10deg); }
+            100% { transform: rotateY(360deg) rotateX(10deg); }
+        }
+
+        /* SIMULATION ANIMATIONS */
+        .sim-playing .anim-approach {
+            animation: approachTrigger 4s ease-in-out forwards;
+        }
+        .sim-playing .anim-drop {
+            animation: dropTrigger 4s ease-in-out forwards;
+        }
+
+        @keyframes approachTrigger {
+            0% { transform: translate(100px, 0) scale(0.5); opacity: 0; }
+            20% { transform: translate(30px, 0) scale(1.2); opacity: 1; }
+            80% { transform: translate(30px, 0) scale(1.2); opacity: 1; }
+            100% { transform: translate(30px, 0) scale(1.2); opacity: 0; }
+        }
+
+        @keyframes dropTrigger {
+            0% { transform: translate(0, -100px) scale(0.5); opacity: 0; }
+            20% { transform: translate(0, -10px) scale(1.2); opacity: 1; }
+            80% { transform: translate(0, -10px) scale(1.2); opacity: 1; }
+            100% { transform: translate(0, -10px) scale(1.2); opacity: 0; }
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+        /* Touch friendly buttons */
+        .touch-btn {
+            min-width: 44px;
+            min-height: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Modal Overlay */
+        .modal-overlay {
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(4px);
+        }
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    
+    <div id="loading-screen" class="screen active flex flex-col justify-center items-center bg-blue-600 text-white">
+        <i class="fa-solid fa-microchip text-6xl mb-4 animate-pulse"></i>
+        <h1 class="text-2xl font-bold tracking-wider mb-8 text-center px-4">Sensors and<br>Transducers</h1>
+        <div class="w-12 h-12 border-4 border-white border-t-transparent rounded-full animate-spin"></div>
+        <p class="mt-4 text-sm font-light">Loading AR Engine...</p>
+    </div>
+
+    <div id="main-menu" class="screen flex flex-col">
+        <div class="flex justify-between items-center p-4 bg-white shadow-sm">
+            <div class="flex gap-2 items-center">
+                <div class="w-8 h-8 bg-blue-200 rounded-full flex items-center justify-center text-xs font-bold text-blue-700 touch-btn">U</div>
+                <span class="text-xs text-gray-500 font-semibold">Universitas Negeri Yogyakarta</span>
+            </div>
+            <button id="btn-music" class="touch-btn text-gray-600 hover:text-blue-600 text-xl">
+                <i class="fa-solid fa-music"></i>
+            </button>
+        </div>
+
+        <div class="flex-1 flex flex-col justify-center items-center p-6 bg-slate-50">
+            <div class="bg-blue-100 p-6 rounded-full mb-6 shadow-inner">
+                <i class="fa-solid fa-vr-cardboard text-6xl text-blue-600"></i>
+            </div>
+            <h1 class="text-3xl font-extrabold text-gray-800 text-center mb-10 leading-tight">Sensors &<br>Transducers</h1>
+            
+            <div class="w-full space-y-4">
+                <button onclick="navTo('sensor-menu')" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl shadow-lg transform transition active:scale-95 touch-btn flex items-center justify-center gap-3 text-lg">
+                    <i class="fa-solid fa-expand"></i> Scan Augmented Reality
+                </button>
+                <div class="flex gap-4">
+                    <button onclick="showModal('overview-modal')" class="flex-1 bg-white border-2 border-gray-200 text-gray-700 font-bold py-3 rounded-xl shadow-sm active:bg-gray-50 touch-btn">
+                        Over View
+                    </button>
+                    <button onclick="showModal('instructions-modal')" class="flex-1 bg-white border-2 border-gray-200 text-gray-700 font-bold py-3 rounded-xl shadow-sm active:bg-gray-50 touch-btn">
+                        Instructions
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="sensor-menu" class="screen flex flex-col bg-slate-50">
+        <div class="flex items-center p-4 bg-white shadow-sm">
+            <button onclick="navTo('main-menu')" class="touch-btn text-gray-600 hover:text-blue-600 text-xl mr-4">
+                <i class="fa-solid fa-arrow-left"></i>
+            </button>
+            <h2 class="text-xl font-bold text-gray-800">Select Sensor</h2>
+        </div>
+        
+        <div class="flex-1 overflow-y-auto p-4 space-y-3 pb-8">
+            <div id="sensor-list"></div>
+        </div>
+    </div>
+
+    <div id="ar-screen" class="screen">
+        <div class="camera-reticle reticle-tl"></div>
+        <div class="camera-reticle reticle-tr"></div>
+        <div class="camera-reticle reticle-bl"></div>
+        <div class="camera-reticle reticle-br"></div>
+        
+        <div class="absolute top-0 left-0 w-full p-4 flex justify-between items-center z-20">
+            <div class="bg-black/50 px-3 py-1 rounded-full text-xs font-mono tracking-widest backdrop-blur-sm text-red-500">REC ●</div>
+            <button onclick="showExitConfirm()" class="touch-btn bg-red-500/80 text-white rounded-full w-10 h-10 flex items-center justify-center backdrop-blur-sm shadow-lg">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+
+        <div class="absolute inset-0 flex flex-col justify-center items-center pt-10">
+            <h3 id="ar-title" class="text-xl font-bold mb-2 bg-black/40 px-4 py-2 rounded-lg backdrop-blur-md text-center"></h3>
+            
+            <div class="relative w-full flex flex-col justify-center items-center h-64">
+                <div class="svg-container z-10" id="ar-model-container">
+                    </div>
+                
+                <div id="sim-layer" class="absolute inset-0 pointer-events-none flex justify-center items-center z-20">
+                    </div>
+            </div>
+
+            <div id="sim-status" class="mt-2 px-6 py-2 rounded-full font-bold text-gray-400 bg-gray-800 border-2 border-gray-600 opacity-0 transition-all duration-300 z-20">
+                STANDBY
+            </div>
+        </div>
+
+        <div class="absolute bottom-0 left-0 w-full p-6 bg-gradient-to-t from-black/90 to-transparent flex justify-around items-end z-20">
+            <div class="flex flex-col items-center gap-2">
+                <button onclick="showModal('info-modal')" class="touch-btn w-14 h-14 bg-white/20 hover:bg-white/30 backdrop-blur-md rounded-full text-white border border-white/30 transition transform active:scale-95 shadow-lg">
+                    <i class="fa-solid fa-circle-info text-xl"></i>
+                </button>
+                <span class="text-[10px] font-semibold tracking-wide">View Info</span>
+            </div>
+            
+            <div class="flex flex-col items-center gap-2 mb-4">
+                <button id="btn-simulate" onclick="triggerSimulation()" class="touch-btn w-16 h-16 bg-blue-600 hover:bg-blue-500 rounded-full text-white border-4 border-white/20 transition transform active:scale-95 shadow-xl shadow-blue-900/50 flex items-center justify-center">
+                    <i class="fa-solid fa-bolt text-2xl"></i>
+                </button>
+                <span class="text-[10px] font-bold tracking-widest uppercase text-blue-300">Simulation</span>
+            </div>
+
+            <div class="flex flex-col items-center gap-2">
+                <button id="btn-rotate" onclick="toggleRotation()" class="touch-btn w-14 h-14 bg-white/20 hover:bg-white/30 backdrop-blur-md rounded-full text-white border border-white/30 transition transform active:scale-95 shadow-lg">
+                    <i class="fa-solid fa-rotate text-xl"></i>
+                </button>
+                <span class="text-[10px] font-semibold tracking-wide">Rotation</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="info-modal" class="fixed inset-0 z-50 hidden modal-overlay flex justify-center items-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl transform transition-all">
+            <div class="bg-blue-600 p-4 flex justify-between items-center text-white">
+                <h3 class="font-bold text-lg"><i class="fa-solid fa-book mr-2"></i> Technical Info</h3>
+                <button onclick="hideModal('info-modal')" class="touch-btn"><i class="fa-solid fa-xmark text-xl"></i></button>
+            </div>
+            <div class="p-6 text-gray-700 max-h-80 overflow-y-auto" id="info-content">
+                </div>
+        </div>
+    </div>
+
+    <div id="exit-modal" class="fixed inset-0 z-50 hidden modal-overlay flex justify-center items-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl text-center p-6">
+            <div class="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4 text-red-500">
+                <i class="fa-solid fa-triangle-exclamation text-3xl"></i>
+            </div>
+            <h3 class="text-xl font-bold text-gray-800 mb-2">Exit AR Mode</h3>
+            <p class="text-gray-600 mb-6">Are you sure you want to exit the simulation?</p>
+            <div class="flex gap-4">
+                <button onclick="hideModal('exit-modal')" class="flex-1 bg-gray-200 text-gray-800 font-bold py-3 rounded-xl touch-btn">Cancel</button>
+                <button onclick="confirmExit()" class="flex-1 bg-red-500 text-white font-bold py-3 rounded-xl touch-btn shadow-lg">Yes, Exit</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="overview-modal" class="fixed inset-0 z-50 hidden modal-overlay flex justify-center items-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
+            <div class="p-4 border-b flex justify-between items-center">
+                <h3 class="font-bold text-lg">Over View</h3>
+                <button onclick="hideModal('overview-modal')" class="touch-btn"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-4 text-sm text-gray-600 space-y-2">
+                <p>Aplikasi ini adalah simulasi Augmented Reality interaktif untuk edukasi Mekatronika.</p>
+                <p>Pelajari prinsip dasar berbagai sensor dan transduser. Tekan tombol simulasi untuk melihat reaksi sensor terhadap pemicu fisiknya (seperti api, gas, atau suara).</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="instructions-modal" class="fixed inset-0 z-50 hidden modal-overlay flex justify-center items-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
+            <div class="p-4 border-b flex justify-between items-center">
+                <h3 class="font-bold text-lg">Instructions</h3>
+                <button onclick="hideModal('instructions-modal')" class="touch-btn"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <ul class="p-4 text-sm text-gray-600 space-y-3 list-disc pl-8">
+                <li>Tap <b>Scan Augmented Reality</b> untuk memulai.</li>
+                <li>Pilih sensor dari daftar.</li>
+                <li>Tap <b>Rotation</b> untuk memutar sensor 360 derajat.</li>
+                <li>Tap <b>Simulation</b> untuk memicu variabel masalah (api, air, dsb) ke sensor dan melihat outputnya.</li>
+                <li>Tap <b>View Information</b> untuk detail teknis.</li>
+            </ul>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // --- Data Sensor & Logika Pemicu ---
+    const sensorData = [
+        {
+            id: 'reed',
+            name: 'Reed Switch Sensor',
+            icon: 'fa-magnet',
+            color: 'bg-red-500',
+            svg: `
+                <svg viewBox="0 0 100 100" fill="none" stroke="currentColor">
+                    <rect x="20" y="40" width="60" height="20" rx="10" stroke="white" stroke-width="2" fill="rgba(255,255,255,0.2)"/>
+                    <path d="M 5 50 L 45 50" stroke="#aaa" stroke-width="4"/>
+                    <path d="M 95 50 L 55 45" stroke="#aaa" stroke-width="4"/>
+                </svg>
+            `,
+            info: `<b>Description:</b> Sakelar listrik yang dioperasikan oleh medan magnet.<br><br><b>Problem/Trigger:</b> Didekatkan dengan magnet.<br><b>Response:</b> Plat besi di dalam tabung kaca akan saling menempel akibat gaya magnet, menutup sirkuit listrik.`,
+            simTrigger: `<i class="fa-solid fa-magnet text-6xl text-red-500 anim-approach opacity-0 absolute"></i>`,
+            simActionText: `CIRCUIT CLOSED (LED ON)`,
+            simLedColor: `bg-green-500 border-green-400 shadow-[0_0_20px_rgba(34,197,94,0.8)]`
+        },
+        {
+            id: 'flame',
+            name: 'Flame Sensor',
+            icon: 'fa-fire',
+            color: 'bg-orange-500',
+            svg: `
+                <svg viewBox="0 0 100 100" fill="none">
+                    <rect x="30" y="40" width="40" height="50" fill="#2d8a39"/>
+                    <circle cx="50" cy="30" r="15" fill="#111" stroke="#333" stroke-width="2"/>
+                    <circle cx="50" cy="30" r="5" fill="#000"/>
+                    <circle cx="40" cy="70" r="3" fill="#ffeb3b"/>
+                    <circle cx="60" cy="70" r="3" fill="#silver"/>
+                </svg>
+            `,
+            info: `<b>Description:</b> Mendeteksi keberadaan api.<br><br><b>Problem/Trigger:</b> Diberi paparan suhu panas/cahaya infra merah dari api.<br><b>Response:</b> Photodiode mendeteksi gelombang cahaya api (760nm - 1100nm), menurunkan resistansinya, dan memicu tegangan output (LED menyala merah).`,
+            simTrigger: `<i class="fa-solid fa-fire text-6xl text-orange-500 anim-approach opacity-0 absolute"></i>`,
+            simActionText: `FIRE DETECTED (LED RED ON)`,
+            simLedColor: `bg-red-600 border-red-400 shadow-[0_0_20px_rgba(220,38,38,0.8)]`
+        },
+        {
+            id: 'mq7',
+            name: 'MQ-7 Sensor (Gas)',
+            icon: 'fa-cloud',
+            color: 'bg-gray-500',
+            svg: `
+                <svg viewBox="0 0 100 100" fill="none">
+                    <rect x="25" y="50" width="50" height="40" fill="#2d8a39"/>
+                    <circle cx="50" cy="40" r="25" fill="#silver" stroke="#666" stroke-width="2"/>
+                    <path d="M 30 30 L 70 50 M 30 40 L 70 60 M 30 50 L 70 30 M 30 60 L 70 40" stroke="#444" stroke-width="1" opacity="0.5"/>
+                </svg>
+            `,
+            info: `<b>Description:</b> Sensor semikonduktor gas Karbon Monoksida (CO).<br><br><b>Problem/Trigger:</b> Terpapar gas asap atau CO berlebih.<br><b>Response:</b> Gas bereaksi dengan elemen pemanas di dalam sensor, mengubah konduktivitas listrik. Nilai analog melonjak dan status menjadi bahaya.`,
+            simTrigger: `<i class="fa-solid fa-smog text-6xl text-gray-400 anim-approach opacity-0 absolute"></i>`,
+            simActionText: `HIGH CO LEVEL (WARNING)`,
+            simLedColor: `bg-red-600 border-red-400 shadow-[0_0_20px_rgba(220,38,38,0.8)]`
+        },
+        {
+            id: 'sound',
+            name: 'Sound Activation',
+            icon: 'fa-microphone-lines',
+            color: 'bg-purple-500',
+            svg: `
+                <svg viewBox="0 0 100 100" fill="none">
+                    <rect x="25" y="40" width="50" height="40" fill="#2d8a39"/>
+                    <circle cx="50" cy="30" r="18" fill="#d4d4d8" stroke="#71717a" stroke-width="4"/>
+                    <circle cx="40" cy="65" r="5" fill="#3b82f6"/>
+                </svg>
+            `,
+            info: `<b>Description:</b> Mendeteksi gelombang akustik (suara) di lingkungan sekitar.<br><br><b>Problem/Trigger:</b> Suara bising atau tepukan tangan.<br><b>Response:</b> Gelombang suara menggetarkan membran mikrofon kondensor, mengubah kapasitansi menjadi sinyal listrik yang memicu LED/relay.`,
+            simTrigger: `<i class="fa-solid fa-volume-high text-6xl text-blue-400 anim-approach opacity-0 absolute"></i>`,
+            simActionText: `NOISE DETECTED (LED FLASH)`,
+            simLedColor: `bg-green-500 border-green-400 shadow-[0_0_20px_rgba(34,197,94,0.8)]`
+        },
+        {
+            id: 'pir',
+            name: 'PIR Sensor',
+            icon: 'fa-person-rays',
+            color: 'bg-teal-500',
+            svg: `
+                <svg viewBox="0 0 100 100" fill="none">
+                    <rect x="30" y="55" width="40" height="30" fill="#2d8a39"/>
+                    <path d="M 25 55 Q 50 10 75 55" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+                    <path d="M 35 55 Q 50 20 65 55" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+                </svg>
+            `,
+            info: `<b>Description:</b> Passive Infrared Sensor untuk mendeteksi pergerakan.<br><br><b>Problem/Trigger:</b> Manusia berjalan melewati sensor.<br><b>Response:</b> Lensa Fresnel mendeteksi perubahan radiasi panas tubuh (IR). Perubahan tiba-tiba ini mengubah output sensor menjadi HIGH.`,
+            simTrigger: `<i class="fa-solid fa-person-walking text-6xl text-teal-300 anim-approach opacity-0 absolute"></i>`,
+            simActionText: `MOTION DETECTED (OUT: HIGH)`,
+            simLedColor: `bg-blue-600 border-blue-400 shadow-[0_0_20px_rgba(37,99,235,0.8)]`
+        },
+        {
+            id: 'soil',
+            name: 'Soil Moisture Sensor',
+            icon: 'fa-droplet',
+            color: 'bg-blue-500',
+            svg: `
+                <svg viewBox="0 0 100 100" fill="none">
+                    <rect x="40" y="10" width="20" height="30" fill="#2d8a39"/>
+                    <path d="M 43 40 L 43 90 M 57 40 L 57 90" stroke="#fbbf24" stroke-width="6" stroke-linecap="round"/>
+                </svg>
+            `,
+            info: `<b>Description:</b> Mengukur kandungan air dalam tanah.<br><br><b>Problem/Trigger:</b> Ditetesi air (tanah menjadi basah).<br><b>Response:</b> Air memfasilitasi hantaran listrik antar dua garpu konduktor. Resistansi turun tajam, mengindikasikan bahwa tanah basah.`,
+            simTrigger: `<i class="fa-solid fa-droplet text-6xl text-blue-500 anim-drop opacity-0 absolute"></i>`,
+            simActionText: `SOIL WET (RESISTANCE DROPS)`,
+            simLedColor: `bg-green-500 border-green-400 shadow-[0_0_20px_rgba(34,197,94,0.8)]`
+        }
+    ];
+
+    let currentSensor = null;
+    let isRotating = false;
+    let isSimulating = false;
+
+    // --- Navigation ---
+    function navTo(screenId) {
+        document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+        document.getElementById(screenId).classList.add('active');
+    }
+
+    // --- Modals ---
+    function showModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function hideModal(id) { document.getElementById(id).classList.add('hidden'); }
+    function showExitConfirm() { showModal('exit-modal'); }
+    function confirmExit() {
+        hideModal('exit-modal');
+        navTo('sensor-menu');
+        isRotating = false;
+        document.querySelector('.sensor-svg').classList.remove('rotating');
+        document.getElementById('sim-layer').classList.remove('sim-playing');
+    }
+
+    // --- Render List ---
+    const listContainer = document.getElementById('sensor-list');
+    sensorData.forEach(sensor => {
+        const btn = document.createElement('button');
+        btn.className = 'w-full bg-white border border-gray-100 p-4 rounded-2xl shadow-sm hover:shadow-md flex items-center justify-between transition touch-btn active:scale-95';
+        btn.innerHTML = `
+            <div class="flex items-center gap-4">
+                <div class="w-12 h-12 rounded-full ${sensor.color} text-white flex items-center justify-center text-xl shadow-inner">
+                    <i class="fa-solid ${sensor.icon}"></i>
+                </div>
+                <span class="font-bold text-gray-700 text-left">${sensor.name}</span>
+            </div>
+            <i class="fa-solid fa-chevron-right text-gray-400"></i>
+        `;
+        btn.onclick = () => openARScreen(sensor);
+        listContainer.appendChild(btn);
+    });
+
+    // --- AR Screen & Logika ---
+    function openARScreen(sensor) {
+        currentSensor = sensor;
+        document.getElementById('ar-title').innerText = sensor.name;
+        document.getElementById('ar-model-container').innerHTML = `<div class="sensor-svg">${sensor.svg}</div>`;
+        document.getElementById('info-content').innerHTML = sensor.info;
+        document.getElementById('sim-layer').innerHTML = sensor.simTrigger;
+        
+        // Reset state
+        isRotating = false;
+        isSimulating = false;
+        document.getElementById('btn-rotate').classList.remove('bg-blue-500', 'border-blue-300');
+        document.getElementById('btn-rotate').classList.add('bg-white/20');
+        
+        // Reset status text
+        const statusEl = document.getElementById('sim-status');
+        statusEl.style.opacity = '0';
+        statusEl.className = "mt-2 px-6 py-2 rounded-full font-bold text-gray-400 bg-gray-800 border-2 border-gray-600 opacity-0 transition-all duration-300 z-20";
+        statusEl.innerText = "STANDBY";
+        
+        navTo('ar-screen');
+    }
+
+    function toggleRotation() {
+        isRotating = !isRotating;
+        const svgEl = document.querySelector('.sensor-svg');
+        const btn = document.getElementById('btn-rotate');
+        if(isRotating) {
+            svgEl.classList.add('rotating');
+            btn.classList.add('bg-blue-500', 'border-blue-300');
+            btn.classList.remove('bg-white/20');
+        } else {
+            svgEl.classList.remove('rotating');
+            btn.classList.remove('bg-blue-500', 'border-blue-300');
+            btn.classList.add('bg-white/20');
+            svgEl.style.transform = 'none'; 
+        }
+    }
+
+    // LOGIKA SIMULASI MASALAH -> RESPON
+    function triggerSimulation() {
+        if(isSimulating) return; // Cegah double click saat animasi jalan
+        isSimulating = true;
+        
+        const simLayer = document.getElementById('sim-layer');
+        const statusEl = document.getElementById('sim-status');
+        
+        // Memulai animasi trigger (Api mendekat, magnet mendekat, dll)
+        simLayer.classList.add('sim-playing');
+        
+        // Tampilkan status "Menunggu respon..."
+        statusEl.style.opacity = '1';
+        statusEl.innerText = "WAITING FOR INPUT...";
+        statusEl.className = "mt-2 px-6 py-2 rounded-full font-bold text-gray-400 bg-gray-800 border-2 border-gray-600 transition-all duration-300 z-20";
+
+        if (navigator.vibrate) navigator.vibrate(50); // Haptic feedback ringan
+
+        // Delay 1 detik (waktu pemicu mengenai sensor) -> Sensor Merespon!
+        setTimeout(() => {
+            statusEl.innerText = currentSensor.simActionText;
+            // Ubah class agar background berwarna sesuai respon (Merah/Hijau/Biru)
+            statusEl.className = `mt-2 px-6 py-2 rounded-full font-bold text-white transition-all duration-300 z-20 ${currentSensor.simLedColor}`;
+            
+            if (navigator.vibrate) navigator.vibrate([100, 50, 100]); // Haptic sukses
+        }, 1000);
+
+        // Setelah 4 detik, animasi selesai dan reset
+        setTimeout(() => {
+            simLayer.classList.remove('sim-playing');
+            statusEl.style.opacity = '0';
+            isSimulating = false;
+        }, 4000);
+    }
+
+    // --- Inisialisasi ---
+    window.onload = () => {
+        setTimeout(() => {
+            navTo('main-menu');
+        }, 2000);
+
+        const musicBtn = document.getElementById('btn-music');
+        let musicOn = true;
+        musicBtn.onclick = () => {
+            musicOn = !musicOn;
+            musicBtn.innerHTML = musicOn ? '<i class="fa-solid fa-music"></i>' : '<i class="fa-solid fa-music text-gray-300"></i>';
+            if(navigator.vibrate) navigator.vibrate(50);
+        };
+    };
+</script>
+
+</body>
+</html>
